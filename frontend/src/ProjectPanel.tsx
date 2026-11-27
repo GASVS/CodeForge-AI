@@ -821,6 +821,7 @@ function ProjectSettings({ apiUrl, projectId, theme, onChanged }: {
 // P7.10: lightweight git-aware context panel
 function GitPanel({ apiUrl, projectId, theme }: { apiUrl: string; projectId: string; theme: 'dark' | 'light' }) {
   const [status, setStatus] = useState<{ root: string; files: Array<{ status: string; path: string }> } | null>(null);
+  const [noRoot, setNoRoot] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [diffPath, setDiffPath] = useState<string | null>(null);
@@ -830,6 +831,7 @@ function GitPanel({ apiUrl, projectId, theme }: { apiUrl: string; projectId: str
   const loadStatus = async () => {
     setLoading(true);
     setError(null);
+    setNoRoot(false);
     try {
       const res = await fetch(`${apiUrl}/api/projects/${projectId}/git-status`, {
         method: 'POST',
@@ -837,6 +839,12 @@ function GitPanel({ apiUrl, projectId, theme }: { apiUrl: string; projectId: str
         body: JSON.stringify({}),
       });
       if (!res.ok) {
+        // 400 = project has no on-disk git root (DB-stored import). That's a
+        // normal state, not a failure — render it as a muted note instead.
+        if (res.status === 400) {
+          setNoRoot(true);
+          return;
+        }
         const d = await res.json().catch(() => ({}));
         throw new Error(d.detail || `git-status failed (${res.status})`);
       }
@@ -897,6 +905,9 @@ function GitPanel({ apiUrl, projectId, theme }: { apiUrl: string; projectId: str
       </div>
       {error && (
         <div className="p-2 text-xs text-rose-500">{error}</div>
+      )}
+      {noRoot && !loading && (
+        <div className="p-3 text-xs opacity-50">No git root — this project's files live in the app database.</div>
       )}
       {loading && (
         <div className="p-3 text-xs opacity-50">Loading…</div>

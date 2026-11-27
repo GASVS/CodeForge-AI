@@ -384,12 +384,12 @@ async def _import_project_files(name: str, raw_files: List[dict], path: str | No
     for f in raw_files:
         if f.get("size") is None:
             continue  # already rejected during validation
-        path = f.get("path")
-        if path in seen_paths:
+        rel_path = f.get("path") or ""  # NOT `path` — that name is the project-root param
+        if rel_path in seen_paths:
             continue  # duplicate path within the same import — first wins
-        seen_paths.add(path)
+        seen_paths.add(rel_path)
         normalized.append({
-            "path": path,
+            "path": rel_path,
             "size": f["size"],
             "content": f["content"],
         })
@@ -596,7 +596,13 @@ async def _git_root(project_id: str) -> str | None:
     proj = database.project_get(project_id)
     if not proj:
         raise HTTPException(status_code=404, detail="Project not found")
-    return proj.get("path")
+    root = proj.get("path")
+    # DB-stored imports (zip / JSON without `path`) have no on-disk root; a
+    # stale or bogus path must NOT fall through to subprocess cwd=None, which
+    # would silently run git in the backend's own repo.
+    if not root or not os.path.isdir(root):
+        return None
+    return root
 
 
 def _run_git(args: list[str], cwd: str) -> tuple[int, str, str]:
