@@ -169,6 +169,48 @@ def test_chat_context_includes_project_file(client, fresh_projects):
     client.delete(f"/api/projects/{pid}")
 
 
+def test_chat_context_budgets_large_files(client, fresh_projects):
+    """Attached files must be budgeted so prompts fit num_ctx (dogfood find:
+    a 75 KB attachment silently overflowed Ollama's 8192-token window and the
+    model returned incoherent garbage)."""
+    import main
+
+    big = "A" * 40000 + "\nTAIL_MARKER_LINE\n"
+    r = client.post("/api/projects", json={
+        "name": "big-demo",
+        "files": [
+            {"path": "huge.py", "content": big},
+            {"path": "also.py", "content": "B" * 30000},
+            {"path": "tiny.py", "content": "def tiny():\n    return 1\n"},
+        ],
+    })
+    assert r.status_code == 200
+    pid = r.json()["id"]
+    fids = [f["id"] for f in r.json()["files"]]
+
+    out = main.add_file_context("q", fids)
+
+    # oversized file is clipped with an explicit marker, head AND tail kept
+    assert "characters truncated to fit the context window" in out
+    assert "AAAA" in out and "TAIL_MARKER_LINE" in out
+    # total injected content stays inside the budget (slack for labels/markers)
+    assert len(out) <= len("q") + main.MAX_TOTAL_FILE_CONTEXT_CHARS + 500
+    # once the budget is spent, further files are omitted with a note
+    assert "def tiny()" not in out and "omitted" in out
+
+    # small files pass through untouched (no marker)
+    r2 = client.post("/api/projects", json={
+        "name": "small-demo",
+        "files": [{"path": "s.py", "content": "print(2)\n"}],
+    })
+    sfid = r2.json()["files"][0]["id"]
+    out_small = main.add_file_context("q", [sfid])
+    assert "print(2)" in out_small and "truncated" not in out_small
+
+    client.delete(f"/api/projects/{pid}")
+    client.delete(f"/api/projects/{r2.json()['id']}")
+
+
 def test_settings_defaults_and_roundtrip(fresh_projects):
     """Settings key/value store with default application (P3.4 backend)."""
     import database

@@ -728,37 +728,77 @@ async def api_logs():
 
 
 
+# Dogfood find (2026-11-27): num_ctx is 8192 and Ollama silently drops the
+# FRONT of an over-long prompt — system prompt and RAG prefix go first, which
+# produced incoherent one-word answers when a 75 KB file was attached. Cap the
+# injected file content so the prompt always fits: per-file head/tail clip plus
+# a total budget across all attached files (token estimate is len//4 app-wide).
+MAX_FILE_CONTEXT_CHARS = 12000        # ~3k tokens per attached file
+MAX_TOTAL_FILE_CONTEXT_CHARS = 24000  # ~6k tokens for all attached files
+
+
+def _clip_for_context(content: str, limit: int) -> tuple[str, bool]:
+    """Clip ``content`` to ``limit`` chars keeping head and tail. Returns
+    (possibly-clipped content, was_clipped)."""
+    if len(content) <= limit:
+        return content, False
+    head_n = max(0, int(limit * 0.75))
+    tail_n = max(0, limit - head_n)
+    dropped = len(content) - head_n - tail_n
+    clipped = (
+        content[:head_n]
+        + f"\n\n... [{dropped} characters truncated to fit the context window] ...\n\n"
+        + content[-tail_n:]
+    )
+    return clipped, True
+
+
 def add_file_context(message: str, context_files: List[str]) -> str:
     """Add uploaded file contents to the prompt for code-aware chat.
 
     Accepts both uploaded-file IDs and project file IDs (P3.1 folder imports);
     project files are labelled with their in-repo path so the model can cite it.
+    Content is budgeted (see MAX_FILE_CONTEXT_CHARS) so the assembled prompt
+    stays inside num_ctx instead of being silently truncated by Ollama.
     """
     if not context_files:
         return message
     
     file_contents = []
+    remaining = MAX_TOTAL_FILE_CONTEXT_CHARS
+    omitted: List[str] = []
     for file_id in context_files[:5]:  # Limit to 5 files to stay within context window
+        if remaining < 200:
+            omitted.append(file_id)
+            continue
         if file_id in uploaded_files_store:
             data = uploaded_files_store[file_id]
             content = data["content"]
-            filename = data["filename"]
-            file_contents.append(f"File: {filename}\n```\n{content}\n```")
-            continue
-        # Project file (from a folder import)
-        pf = database.project_file_get(file_id)
-        if pf is not None:
+            label = data["filename"]
+        else:
+            # Project file (from a folder import)
+            pf = database.project_file_get(file_id)
+            if pf is None:
+                continue
             content = pf["content"]
             label = pf["path"]
             proj = database.project_get(pf["project_id"])
             if proj is not None:
                 label = f"{proj['name']}/{pf['path']}"
-            file_contents.append(f"File: {label}\n```\n{content}\n```")
+        budget = min(MAX_FILE_CONTEXT_CHARS, remaining)
+        content, _clipped = _clip_for_context(content, budget)
+        remaining -= len(content)
+        file_contents.append(f"File: {label}\n```\n{content}\n```")
     
     if not file_contents:
         return message
     
     context_header = f"\n\nI have the following files for context:\n\n" + "\n\n".join(file_contents)
+    if omitted:
+        context_header += (
+            f"\n\n[{len(omitted)} further attached file(s) were omitted — "
+            "context budget reached]"
+        )
     return message + context_header
 
 
