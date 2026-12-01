@@ -1635,25 +1635,34 @@ async def stream_ollama(
                                 yield f"data: {json.dumps({'type': 'tool_result', 'id': tc.get('function', {}).get('name', ''), 'result': result['result']})}\n\n"
 
                             new_messages = messages + [
-                                {"role": "assistant", "content": msg.get("content", ""), "tool_calls": tool_calls}
+                                # P7.16: streaming done-chunks carry empty
+                                # content — use the text we accumulated.
+                                {"role": "assistant", "content": msg.get("content") or last_content, "tool_calls": tool_calls}
                             ] + tool_results
                             async for frame in stream_ollama(new_messages, model_name, tools, max_tool_rounds - 1):
                                 yield frame
                             return
 
                         emitted_done = True
-                        completion_tokens = len(last_content) // 4
-                        yield f"data: {json.dumps({'type': 'usage', 'usage': {'prompt_tokens': prompt_tokens, 'completion_tokens': completion_tokens, 'total_tokens': prompt_tokens + completion_tokens}})}\n\n"
+                        # P7.16: prefer Ollama's real counters on the done chunk;
+                        # len//4 was a guess that compounded the parser bug.
+                        completion_tokens = data.get("eval_count") or max(1, len(last_content) // 4)
+                        prompt_total = data.get("prompt_eval_count") or prompt_tokens
+                        yield f"data: {json.dumps({'type': 'usage', 'usage': {'prompt_tokens': prompt_total, 'completion_tokens': completion_tokens, 'total_tokens': prompt_total + completion_tokens}})}\n\n"
                         yield "data: [DONE]\n\n"
                         return
 
                     msg = data.get("message") or {}
                     if msg.get("role") == "assistant":
                         content = msg.get("content", "") or ""
-                        if len(content) > len(last_content):
-                            delta = content[len(last_content):]
-                            yield f"data: {json.dumps({'type': 'text', 'text': delta})}\n\n"
-                            last_content = content
+                        # P7.16: Ollama's chat stream sends INCREMENTAL deltas,
+                        # not cumulative text — yield each chunk as-is. (The old
+                        # `content[len(last_content):]` diff ate characters at
+                        # every chunk boundary: "python" after "```" emitted
+                        # "hon", shorter chunks were dropped entirely.)
+                        if content:
+                            yield f"data: {json.dumps({'type': 'text', 'text': content})}\n\n"
+                            last_content += content
     except Exception as e:
         yield f"data: {json.dumps({'type': 'error', 'error': str(e)})}\n\n"
         if not emitted_done:
@@ -1866,10 +1875,11 @@ async def stream_openrouter(
                     choice = (data.get("choices") or [{}])[0]
                     delta = choice.get("delta") or {}
                     content = delta.get("content", "") or ""
-                    if len(content) > len(last_content):
-                        delta_text = content[len(last_content):]
-                        yield f"data: {json.dumps({'type': 'text', 'text': delta_text})}\n\n"
-                        last_content = content
+                    # P7.16: OpenAI-style SSE deltas are incremental too —
+                    # same cumulative-diff bug as the Ollama path.
+                    if content:
+                        yield f"data: {json.dumps({'type': 'text', 'text': content})}\n\n"
+                        last_content += content
 
     except httpx.HTTPStatusError as e:
         yield f"data: {json.dumps({'type': 'error', 'error': f'OpenRouter HTTP {e.response.status_code}: {e.response.text[:200]}'})}\n\n"

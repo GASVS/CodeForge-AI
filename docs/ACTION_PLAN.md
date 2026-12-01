@@ -289,7 +289,7 @@
 - [x] Command palette (Cmd+K) — shipped in P7.13 (Cmd/Ctrl+K opens overlay with New chat, Clear, Export md/json, Toggle theme/sidebar/logs/settings/projects)
 - [ ] Multi-user / team workspaces
 - [x] E2E test harness (Playwright) for the browser flows — shipped in P7.11 (5 smoke tests, webServer boot, Chromium)
-- [x] Chat context budget for attached files — shipped in P7.15 (per-file head/tail clip + total budget; Ollama silently drops the front of over-`num_ctx` prompts → garbage answers with big attachments). Open model defect tracked in SESSION_LOG 2026-11-30.
+- [x] Chat context budget for attached files — shipped in P7.15 (per-file head/tail clip + total budget; Ollama silently drops the front of over-`num_ctx` prompts → garbage answers with big attachments). The follow-up "model defect" was RESOLVED as **P7.16** (SSE parser treated incremental deltas as cumulative — the real source of every dogfood garbled answer; SESSION_LOG 2026-12-01).
 - [ ] Postgres option for shared deployments
 - [ ] i18n, a11y audit (WCAG AA), Lighthouse ≥ 95
 
