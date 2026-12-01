@@ -3,7 +3,8 @@
   <h1>CodeForge AI</h1>
   <p><strong>A local-first, open-source AI coding assistant.</strong><br/>
   Chat with any Ollama model (or your own OpenRouter key), import whole projects for code-aware answers, and keep every byte on your machine.</p>
-  <p><em>Screenshots & demo GIF land with the v1.0 assets.</em></p>
+  <img src="docs/screenshots/hero-chat-dark.png#gh-dark-mode-only" alt="Chat view — streaming answer with syntax-highlighted code (dark theme)" width="820"/>
+  <img src="docs/screenshots/hero-chat-light.png#gh-light-mode-only" alt="Chat view — streaming answer with syntax-highlighted code (light theme)" width="820"/>
 </div>
 
 ---
@@ -38,6 +39,18 @@ Then open **http://localhost:3000**. You need at least one chat model in Ollama 
 | **Skills** | Reusable prompt skills shared identically across models |
 | **Conversations** | Persistent history in SQLite, branching, export to Markdown/JSON |
 | **UX** | Command palette (⌘/Ctrl-K), keyboard-first editing, responsive drawers for mobile, live server-logs panel |
+
+### Screenshots
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/codenav-dark.png" alt="Project import: file tree, symbol search (CodeNav), RAG toggle"/></td>
+    <td width="50%"><img src="docs/screenshots/settings-light.png#gh-light-mode-only" alt="Settings — Ollama status, temperature, system prompt, OpenRouter BYOK (light)"/><img src="docs/screenshots/settings-dark.png#gh-dark-mode-only" alt="Settings — Ollama status, temperature, system prompt, OpenRouter BYOK (dark)"/></td>
+  </tr>
+  <tr>
+    <td colspan="2"><em>Left: imported project with file tree + symbol search. Right: settings — model, temperature, system prompt, and OpenRouter bring-your-own-key.</em></td>
+  </tr>
+</table>
 
 ## Architecture
 

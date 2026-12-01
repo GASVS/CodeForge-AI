@@ -39,4 +39,17 @@ test.describe('Jev Dashboard E2E', () => {
     await page.keyboard.press('Escape');
     await expect(palette).not.toBeVisible();
   });
+
+  test('settings panel exposes a live OpenRouter BYOK field (P7.12)', async ({ page }) => {
+    // Regression guard: P7.12 shipped the BYOK UI in src/components/, but
+    // App.tsx still imported the legacy placeholder copy — users saw a dead
+    // "coming in v1.1" row while the real input sat orphaned.
+    await page.goto('/');
+    await page.waitForSelector('textarea[placeholder*="Type your message"], textarea', { timeout: 10000 });
+    await page.locator('button[title="Settings"]').first().click();
+    const keyInput = page.getByLabel('OpenRouter API key');
+    await expect(keyInput).toBeVisible();
+    await expect(keyInput).toBeEnabled();
+    await expect(page.getByText(/coming in v1\.1/i)).toHaveCount(0);
+  });
 });

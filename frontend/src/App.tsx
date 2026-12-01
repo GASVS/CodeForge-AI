@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect, useRef } from 'react';
-import SettingsPanel from '../components/SettingsPanel';
+import SettingsPanel from './components/SettingsPanel';
 import ChatSidebar from '../components/ChatSidebar';
 import LogsPanel from '../components/LogsPanel';
 import FileContext from './FileContext';
