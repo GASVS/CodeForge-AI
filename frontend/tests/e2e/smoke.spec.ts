@@ -52,4 +52,17 @@ test.describe('Jev Dashboard E2E', () => {
     await expect(keyInput).toBeEnabled();
     await expect(page.getByText(/coming in v1\.1/i)).toHaveCount(0);
   });
+
+  test('sidebar "+ New" creates a chat without a blocking prompt()', async ({ page }) => {
+    // Regression guard: handleCreate used window.prompt() for the title — a
+    // native modal that froze the tab (and any automation) on every click.
+    await page.goto('/');
+    await page.waitForSelector('textarea[placeholder*="Type your message"], textarea', { timeout: 10000 });
+    let dialogAppeared = false;
+    page.on('dialog', async d => { dialogAppeared = true; await d.dismiss(); });
+    await page.locator('button[title="Toggle chat history"]').first().click();
+    await page.getByRole('button', { name: '+ New' }).click();
+    await expect(page.getByText('Chat cleared! What would you like to work on?')).toBeVisible({ timeout: 5000 });
+    expect(dialogAppeared).toBe(false);
+  });
 });

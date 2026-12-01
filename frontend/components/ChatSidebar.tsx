@@ -5,7 +5,7 @@ interface ChatSidebarProps {
   apiUrl: string
   selectedId: string | null
   onSelect: (id: string) => void
-  onCreate?: (title: string) => void
+  onCreate?: (id: string) => void
   onDelete?: (id: string) => void
 }
 
@@ -23,13 +23,13 @@ export default function ChatSidebar({ apiUrl, selectedId, onSelect, onCreate, on
   useEffect(() => { fetchChats() }, [])
 
   const handleCreate = async () => {
-    const title = prompt('New chat title')
-    if (!title) return
+    // No window.prompt(): it blocks the tab (and browser automation) and the
+    // command-palette "New chat" already creates chats with a default title.
     try {
       const res = await fetch(`${apiUrl}/api/chats`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title })
+        body: JSON.stringify({ title: 'New chat' })
       })
       const newChat = await res.json()
       setChatList([...chatList, newChat])
